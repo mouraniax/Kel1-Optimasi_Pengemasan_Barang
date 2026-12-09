@@ -1,48 +1,20 @@
-"""
-OPTIMASI PENGEMASAN BARANG  (Masalah Knapsack 0/1)  -- Dataset BigMart Sales
-------------------------------------------------------------------------------
-Tujuan : memilih barang yang dimasukkan ke kendaraan berkapasitas terbatas
-         supaya total NILAI (harga MRP) barang paling besar.
-Aturan : tiap barang hanya boleh dibawa 1x (dibawa / tidak dibawa).
-
-Tiga algoritma yang dibandingkan:
-  1. Brute Force          -> coba SEMUA kemungkinan, pasti benar tapi lambat
-  2. Greedy               -> ambil yang paling "untung per kg" dulu, cepat tapi belum tentu terbaik
-  3. Dynamic Programming  -> simpan hasil hitungan kecil, pasti benar dan jauh lebih cepat
-
-Program juga membandingkan penggunaan memori aktual (peak memory) dan
-kompleksitas ruang teoritis dari ketiga algoritma.
-
-Kolom BigMart yang dipakai:
-  Item_Identifier -> kode barang (dipakai sebagai nama barang)
-  Item_Type       -> jenis barang (ditempel di nama supaya lebih jelas)
-  Item_Weight     -> berat barang dalam KILOGRAM
-  Item_MRP        -> harga eceran maksimum (dipakai sebagai NILAI barang)
-"""
-
 import csv
 import math
 import random
 import time
 import tracemalloc
 
-# ============================================================
-# PENGATURAN
-# ============================================================
-FILE_CSV = "bigmart.csv"          # nama file CSV hasil download dari Kaggle (sesuaikan)
-
+FILE_CSV = "bigmart.csv"          
 KOLOM_ID     = "Item_Identifier"
 KOLOM_TIPE   = "Item_Type"
-KOLOM_BERAT  = "Item_Weight"    # satuan kg
+KOLOM_BERAT  = "Item_Weight"    
 KOLOM_NILAI  = "Item_MRP"
 
-KAPASITAS_SAMPEL_KG = 60        # kendaraan kecil, untuk percobaan 20 barang
-KAPASITAS_PENUH_KG  = 500       # kendaraan besar, untuk semua barang
-JUMLAH_SAMPEL       = 20        # brute force hanya sanggup sampai sekitar 20-22 barang
-SEED                = 42        # supaya hasil acak selalu sama
+KAPASITAS_SAMPEL_KG = 60        
+KAPASITAS_PENUH_KG  = 500       
+JUMLAH_SAMPEL       = 20        
+SEED                = 42        
 
-# Berat dibulatkan KE ATAS ke kelipatan 0,1 kg (100 gram) supaya tabel DP tidak
-# terlalu besar. Dibulatkan ke atas agar muatan tidak pernah melebihi kapasitas asli.
 SATUAN_PER_KG = 10
 
 
@@ -50,14 +22,6 @@ SATUAN_PER_KG = 10
 # 1. MEMBACA DATASET
 # ============================================================
 def baca_dataset(path):
-    """
-    Dataset BigMart mencatat penjualan, jadi satu kode barang muncul berkali-kali
-    (karena dijual di beberapa toko). Di sini tiap kode barang dijadikan SATU barang:
-      - berat  : diambil dari baris pertama yang beratnya tidak kosong
-      - nilai  : rata-rata Item_MRP dari semua barisnya
-    Kode barang yang beratnya kosong di SEMUA barisnya dibuang.
-    Berat disimpan dalam satuan 100 gram (bilangan bulat).
-    """
     berat_kg, tipe, daftar_mrp = {}, {}, {}
     with open(path, encoding="utf-8-sig", newline="") as f:
         for baris in csv.DictReader(f):
@@ -72,7 +36,7 @@ def baca_dataset(path):
                 try:
                     berat_kg[kode] = float(baris[KOLOM_BERAT])
                 except (ValueError, TypeError):
-                    pass                          # berat kosong, coba baris berikutnya
+                    pass                          
 
     barang = []
     for kode, kg in berat_kg.items():
@@ -92,13 +56,13 @@ def brute_force(barang, kapasitas):
     """Coba semua kombinasi (tiap barang: ikut / tidak ikut = 2^n kombinasi)."""
     n = len(barang)
     nilai_terbaik = 0
-    kombinasi_terbaik = 0                      # disimpan sebagai angka biner (bitmask)
+    kombinasi_terbaik = 0                      
 
-    for kombinasi in range(1 << n):            # 0 sampai 2^n - 1
+    for kombinasi in range(1 << n):            
         total_berat = 0
         total_nilai = 0
         for i in range(n):
-            if kombinasi & (1 << i):           # barang ke-i ikut dibawa?
+            if kombinasi & (1 << i):          
                 total_berat += barang[i]["berat"]
                 total_nilai += barang[i]["nilai"]
         if total_berat <= kapasitas and total_nilai > nilai_terbaik:
@@ -113,7 +77,6 @@ def brute_force(barang, kapasitas):
 #    Waktu: O(n log n), Ruang tambahan: O(n)
 # ============================================================
 def greedy(barang, kapasitas):
-    """Urutkan dari nilai-per-berat terbesar, masukkan selama masih muat."""
     urut = sorted(barang, key=lambda b: b["nilai"] / b["berat"], reverse=True)
     terpilih, sisa = [], kapasitas
     for b in urut:
@@ -129,14 +92,6 @@ def greedy(barang, kapasitas):
 #    W adalah kapasitas setelah dikonversi ke satuan 100 gram.
 # ============================================================
 def dynamic_programming(barang, kapasitas):
-    """
-    dp[w] = nilai terbesar yang bisa didapat dengan kapasitas w.
-    Barang diproses satu per satu. Untuk tiap barang ada 2 pilihan:
-        - tidak diambil : nilai tetap dp[w]
-        - diambil       : dp[w - berat] + nilai   (kalau muat)
-    Kita ambil yang lebih besar. Tabel 'diambil' mencatat pilihan tiap langkah
-    supaya di akhir kita tahu barang mana saja yang masuk.
-    """
     n = len(barang)
     dp = [0.0] * (kapasitas + 1)
     diambil = [bytearray(kapasitas + 1) for _ in range(n)]
@@ -144,14 +99,12 @@ def dynamic_programming(barang, kapasitas):
     for i in range(n):
         berat = barang[i]["berat"]
         nilai = barang[i]["nilai"]
-        # w dihitung dari besar ke kecil supaya barang yang sama tidak terhitung 2x
         for w in range(kapasitas, berat - 1, -1):
             kalau_diambil = dp[w - berat] + nilai
             if kalau_diambil > dp[w]:
                 dp[w] = kalau_diambil
                 diambil[i][w] = 1
 
-    # telusuri balik: dari barang terakhir ke pertama
     terpilih, w = [], kapasitas
     for i in range(n - 1, -1, -1):
         if diambil[i][w]:
@@ -219,7 +172,7 @@ if __name__ == "__main__":
                          ("GREEDY", greedy),
                          ("DYNAMIC PROGRAMMING", dynamic_programming)]:
         terpilih, detik = jalankan(fungsi, sampel, kap_kecil)
-        # Ukur memori secara terpisah agar proses pengukuran waktu tidak tercampur.
+       
         _, memori_kb = ukur_memori(fungsi, sampel, kap_kecil)
         hasil[nama] = (terpilih, detik, memori_kb)
         tampilkan(nama, terpilih, detik, kap_kecil, memori_kb)
